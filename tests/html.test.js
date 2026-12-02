@@ -124,3 +124,29 @@ test("every <img> has a non-empty alt attribute", () => {
     );
   }
 });
+
+test("has description meta, Open Graph tags, and a favicon link in <head>", () => {
+  const head = html.match(/<head\b[^>]*>[\s\S]*?<\/head>/i);
+  assert.ok(head, "no <head> element found");
+  const headHtml = head[0];
+
+  const desc = headHtml.match(/<meta[^>]*name=["']description["'][^>]*>/i);
+  assert.ok(desc, "no description meta tag found");
+  const descContent = desc[0].match(/\bcontent=["']([^"']*)["']/i);
+  assert.ok(descContent && descContent[1].trim().length > 0, "description meta tag has empty content");
+
+  const ogTitle = headHtml.match(/<meta[^>]*property=["']og:title["'][^>]*>/i);
+  assert.ok(ogTitle, "no og:title meta tag found");
+  const ogTitleContent = ogTitle[0].match(/\bcontent=["']([^"']*)["']/i);
+  assert.ok(ogTitleContent && ogTitleContent[1].trim().length > 0, "og:title meta tag has empty content");
+
+  const ogDesc = headHtml.match(/<meta[^>]*property=["']og:description["'][^>]*>/i);
+  assert.ok(ogDesc, "no og:description meta tag found");
+  const ogDescContent = ogDesc[0].match(/\bcontent=["']([^"']*)["']/i);
+  assert.ok(ogDescContent && ogDescContent[1].trim().length > 0, "og:description meta tag has empty content");
+
+  const icon = headHtml.match(/<link[^>]*rel=["']icon["'][^>]*>/i);
+  assert.ok(icon, "no icon link tag found");
+  const iconHref = icon[0].match(/\bhref=["']([^"']+)["']/i);
+  assert.ok(iconHref && iconHref[1].trim().length > 0, "icon link tag has empty href");
+});

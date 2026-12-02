@@ -14,7 +14,7 @@ Open `index.html` in a browser.
 - **Info** — four cat-fact boxes with images
 - **Quote** — a pull quote ("Meow. — Cat")
 - **Call to action** — closing sign-up prompt
-- **Footer** — copyright
+- **Footer** — copyright credit for billyx86 (2026), built in the spirit of The Odin Project
 
 ## Tests
 
