@@ -18,12 +18,9 @@ licenses. Attribution is required for the CC BY image.
 - Used as: "And they'll never say no to food!" info box
   (was a hot-linked iams.com image that now 404s)
 
-## Still hot-linked (live at time of change, 2026-11-22)
+## Text-only fact boxes
 
-- scotsman.com — "Cat playing"
-- diamondpet.com — "Cat sleeping on a bed"
-- catinaflat.blog — "Cat biting"
-
-These are kept as-is to avoid taking down the original project's
-commercial hotlinks, but they remain single points of failure; see the
-README if any of them 404s later.
+The other three cat-fact boxes ("Cats love to play!", "And they love to
+sleep!", and "...And bite.") previously hot-linked third-party images and
+were converted to text-only fact boxes because self-hosting those
+copyrighted images is not permitted.
