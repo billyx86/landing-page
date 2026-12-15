@@ -30,10 +30,22 @@ test("every <img> has explicit width and height (no layout shift)", () => {
 
 test("info-box images are lazy-loaded and the hero image is not (LCP)", () => {
   const lazy = [...html.matchAll(/<img\b[^>]*\bloading=["']lazy["'][^>]*>/gi)].map((m) => m[0]);
-  assert.equal(lazy.length, 4, `expected the four info-box images to use loading="lazy", found ${lazy.length}`);
+  assert.equal(lazy.length, 1, `expected the self-hosted info-box image to use loading="lazy", found ${lazy.length}`);
+  assert.match(lazy[0], /\bsrc=["']images\/cat-eating\.jpg["']/i, "expected the lazy-loaded info-box image to be images/cat-eating.jpg");
   const hero = html.match(/<img\b[^>]*class=["']hero-img["'][^>]*>/i) ?? html.match(/<img\b[^>]*hero[^>]*>/i);
   assert.ok(hero, "hero image not found");
   assert.doesNotMatch(hero[0], /loading=["']lazy["']/i, "the hero is the LCP element — it must not be lazy-loaded");
+});
+
+test("no <img> hotlinks external third-party URLs", () => {
+  const srcs = [...html.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((m) => m[1]);
+  assert.ok(srcs.length > 0, "expected the page to contain images");
+  for (const src of srcs) {
+    assert.ok(
+      !/^(?:https?:)?\/\//i.test(src),
+      `index.html hotlinks external image "${src}"`
+    );
+  }
 });
 
 test("every local image referenced in the HTML exists in the repo", () => {
