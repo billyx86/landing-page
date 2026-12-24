@@ -4,10 +4,60 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const html = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"),
-  "utf8"
-);
+const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const html = readFileSync(path.join(rootDir, "index.html"), "utf8");
+const css = readFileSync(path.join(rootDir, "style.css"), "utf8");
+
+const NAMED_COLORS = {
+  black: "#000000",
+  white: "#ffffff",
+  gray: "#808080",
+  grey: "#808080",
+};
+
+function parseCssRules(source) {
+  const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = new Map();
+  for (const match of stripped.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = match[1].replace(/\s+/g, " ").trim();
+    const decls = rules.get(selector) ?? {};
+    for (const part of match[2].split(";")) {
+      const colon = part.indexOf(":");
+      if (colon === -1) continue;
+      const prop = part.slice(0, colon).trim().toLowerCase();
+      const val = part.slice(colon + 1).trim();
+      if (prop && val) decls[prop] = val;
+    }
+    rules.set(selector, decls);
+  }
+  return rules;
+}
+
+function parseColorToRgb(raw) {
+  const token = raw.trim().toLowerCase();
+  const hex = NAMED_COLORS[token] ?? token;
+  if (/^#[0-9a-f]{3}$/.test(hex)) {
+    return [1, 2, 3].map((i) => parseInt(hex[i] + hex[i], 16));
+  }
+  if (/^#[0-9a-f]{6}$/.test(hex)) {
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  }
+  throw new Error(`Unsupported CSS color value: "${raw}"`);
+}
+
+function relativeLuminance(color) {
+  const [r, g, b] = parseColorToRgb(color).map((channel) => {
+    const srgb = channel / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(fg, bg) {
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
 
 test("has a responsive viewport meta tag", () => {
   const m = html.match(/<meta[^>]*name=["']viewport["'][^>]*>/i);
@@ -122,6 +172,84 @@ test("header nav links are not placeholders and resolve to real destinations", (
 test("exactly one <h1> on the page (heading order stays sane for screen readers)", () => {
   const h1s = html.match(/<h1\b/gi) ?? [];
   assert.equal(h1s.length, 1, `expected exactly one <h1>, found ${h1s.length} — everything after the hero is a sub-section and should be <h2>`);
+});
+
+test("no h2/h3/h4 heading appears before the first h1 in <body>", () => {
+  const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  assert.ok(body, "no <body> element found");
+  const headings = [...body[1].matchAll(/<(h[1-6])\b[^>]*>/gi)].map((m) =>
+    m[1].toLowerCase()
+  );
+  const firstH1 = headings.indexOf("h1");
+  assert.ok(firstH1 !== -1, "no <h1> found inside <body>");
+  const earlierSubheadings = headings
+    .slice(0, firstH1)
+    .filter((tag) => ["h2", "h3", "h4"].includes(tag));
+  assert.deepEqual(
+    earlierSubheadings,
+    [],
+    `found subheading(s) before the first <h1> in <body>: ${earlierSubheadings.join(", ")}`
+  );
+});
+
+test("text foreground/background color pairs in style.css meet WCAG AA (>= 4.5:1)", () => {
+  const rules = parseCssRules(css);
+  const bodyBg = rules.get("body")?.["background-color"] ?? "#ffffff";
+  const bodyColor = rules.get("body")?.color ?? "#000000";
+  const darkBg = rules.get(".inner-section")?.["background-color"];
+  const darkText = rules.get(".inner-section")?.color;
+  const heroH1Color = rules.get(".hero-text h1")?.color ?? darkText;
+  const heroSubtextColor = rules.get(".hero-text p")?.color ?? darkText;
+  const heroBtnBg = rules.get(".hero-text .signup")?.["background-color"];
+  const heroBtnColor = rules.get(".hero-text .signup")?.color;
+  const infoSectionBg = rules.get(".info-section")?.["background-color"] ?? bodyBg;
+  const infoTextColor = rules.get(".info-text")?.color ?? bodyColor;
+  const quoteBg = rules.get(".quote-section")?.["background-color"];
+  const quoteTextColor =
+    rules.get(".quote-text")?.color ??
+    rules.get(".quote-section")?.color ??
+    bodyColor;
+  const quoteAuthorColor =
+    rules.get(".quote-author")?.color ??
+    rules.get(".quote-section")?.color ??
+    bodyColor;
+  const ctaBg = rules.get(".inner-cta")?.["background-color"];
+  const ctaTitleColor = rules.get(".cta-title")?.color;
+  const ctaSubtextColor = rules.get(".cta-subtext")?.color;
+  const ctaBtnBg = rules.get(".inner-cta .signup")?.["background-color"] ?? ctaBg;
+  const ctaBtnColor = rules.get(".inner-cta .signup")?.color;
+  const footerBg = rules.get("footer")?.["background-color"];
+  const footerColor = rules.get("footer")?.color;
+
+  // Measured WCAG 2.x ratios for the palette in style.css:
+  // - .inner-section / hero h1 / footer: #f9faf8 on #1F2937 = 14.02:1
+  // - .hero-text p:                      #E5E7EB on #1F2937 = 11.86:1
+  // - .info-text (sits on white body, not #1F2937): #4B5563 on #ffffff = 7.56:1
+  // - .quote-text / .quote-author:       #1F2937 on #E5E7EB = 11.86:1
+  // - .hero-text .signup / .cta-title / .inner-cta .signup: #f9faf8 on #1D4ED8 = 6.40:1
+  // - .cta-subtext:                      #E5E7EB on #1D4ED8 = 5.41:1
+  const pairs = [
+    ["dark section body text (.inner-section)", darkText, darkBg],
+    ["hero heading (.hero-text h1 on .inner-section)", heroH1Color, darkBg],
+    ["hero subtext (.hero-text p on .inner-section)", heroSubtextColor, darkBg],
+    ["hero CTA link (.hero-text .signup)", heroBtnColor, heroBtnBg],
+    ["info-section fact text (.info-text on body white)", infoTextColor, infoSectionBg],
+    ["quote text (.quote-text on .quote-section)", quoteTextColor, quoteBg],
+    ["quote author (.quote-author on .quote-section)", quoteAuthorColor, quoteBg],
+    ["CTA heading (.cta-title on .inner-cta)", ctaTitleColor, ctaBg],
+    ["CTA subtext (.cta-subtext on .inner-cta)", ctaSubtextColor, ctaBg],
+    ["CTA button (.inner-cta .signup)", ctaBtnColor, ctaBtnBg],
+    ["footer text (footer)", footerColor, footerBg],
+  ];
+
+  for (const [label, fg, bg] of pairs) {
+    assert.ok(fg && bg, `missing color declaration for ${label}: fg=${fg}, bg=${bg}`);
+    const ratio = contrastRatio(fg, bg);
+    assert.ok(
+      ratio >= 4.5,
+      `${label} (${fg} on ${bg}) contrast ratio ${ratio.toFixed(2)}:1 is below WCAG AA 4.5:1`
+    );
+  }
 });
 
 test("every <img> has a non-empty alt attribute", () => {
