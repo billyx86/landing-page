@@ -111,32 +111,41 @@ test("every local image referenced in the HTML exists in the repo", () => {
   }
 });
 
-test("the two Sign up controls are real links with real destinations (no dead buttons)", () => {
+test("hero and About/CTA sections have honest source links instead of deceptive Sign up controls", () => {
   const deadButtons = [...html.matchAll(/<button\b[^>]*>\s*Sign up\s*<\/button>/gi)].length;
   assert.equal(deadButtons, 0, `expected no dead <button>Sign up</button> elements, found ${deadButtons}`);
+  assert.doesNotMatch(
+    html,
+    /Sign up now to join the fight/i,
+    "deceptive sign-up copy must be removed"
+  );
+  const leftoverSignups = [...html.matchAll(/<a\b[^>]*>\s*Sign up\s*<\/a>/gi)].length;
+  assert.equal(leftoverSignups, 0, `expected no fake Sign up anchors, found ${leftoverSignups}`);
 
-  // Scope to the hero and CTA sections — the two places that used to
-  // contain the dead <button>Sign up</button> elements. (The header nav
-  // may legitimately carry its own Sign up link; the nav test covers it.)
   const hero = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/i)?.[0] ?? "";
-  const cta = html.match(/<div class="cta"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/i)?.[0] ?? html.match(/id="cta"[\s\S]*?Sign up[\s\S]*?<\/a>/i)?.[0] ?? "";
-  const signupAnchors = [...hero.matchAll(/<a\b[^>]*>\s*Sign up\s*<\/a>/gi)]
-    .concat([...cta.matchAll(/<a\b[^>]*>\s*Sign up\s*<\/a>/gi)])
-    .map((m) => m[0]);
-  assert.equal(signupAnchors.length, 2, `expected exactly two Sign up anchors in the hero and CTA, found ${signupAnchors.length}`);
+  const cta = html.match(/<div\b[^>]*\bid=["']cta["'][^>]*>[\s\S]*?(?=<footer\b)/i)?.[0] ?? "";
+  assert.match(cta, /About this project/i, "CTA section should be titled 'About this project'");
+  assert.match(
+    cta,
+    /A static showcase — HTML \+ CSS, zero JS, no build step\./,
+    "CTA section should carry the honest one-line project description"
+  );
 
-  for (const [i, tag] of signupAnchors.entries()) {
+  const heroAnchors = [...hero.matchAll(/<a\b[^>]*>\s*View the source\s*<\/a>/gi)].map((m) => m[0]);
+  const ctaAnchors = [...cta.matchAll(/<a\b[^>]*>\s*View the source\s*<\/a>/gi)].map((m) => m[0]);
+  assert.equal(heroAnchors.length, 1, `expected 1 'View the source' anchor in hero, found ${heroAnchors.length}`);
+  assert.equal(ctaAnchors.length, 1, `expected 1 'View the source' anchor in CTA, found ${ctaAnchors.length}`);
+
+  const expectedRepo = "https://github.com/billyx86/landing-page";
+  for (const [label, tag] of [
+    ["hero", heroAnchors[0]],
+    ["CTA", ctaAnchors[0]],
+  ]) {
     const href = tag.match(/\bhref=["']([^"']+)["']/i);
-    assert.ok(href, `sign-up anchor #${i + 1} has no href: ${tag.slice(0, 60)}...`);
-    assert.notEqual(href[1], "#", `sign-up anchor #${i + 1} is still a placeholder href="#"`);
-    // In-page anchors must point at a real id; external links must be safe.
-    if (href[1].startsWith("#")) {
-      const id = href[1].slice(1);
-      assert.ok(new RegExp(`\\bid=["']${id}["']`).test(html), `sign-up anchor #${i + 1} points at missing id "${id}"`);
-    } else if (href[1].startsWith("http")) {
-      assert.match(tag, /\btarget=["']_blank["']/i, `external sign-up anchor #${i + 1} lacks target="_blank"`);
-      assert.match(tag, /\brel=["'][^"']*\bnoopener\b[^"']*["']/i, `external sign-up anchor #${i + 1} lacks rel="noopener"`);
-    }
+    assert.ok(href, `${label} anchor has no href`);
+    assert.equal(href[1], expectedRepo, `${label} anchor must point to ${expectedRepo}`);
+    assert.match(tag, /\btarget=["']_blank["']/i, `${label} anchor lacks target="_blank"`);
+    assert.match(tag, /\brel=["'][^"']*\bnoopener\b[^"']*["']/i, `${label} anchor lacks rel="noopener"`);
   }
 });
 
